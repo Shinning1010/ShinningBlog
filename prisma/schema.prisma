@@ -1,0 +1,210 @@
+// Shinning Blog - Prisma Schema
+// 现代科技感社交博客平台数据库设计
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 用户模型 ====================
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  username      String    @unique
+  displayName   String
+  passwordHash  String
+  avatar        String?
+  bio           String?   @db.Text
+  website       String?
+  github        String?
+  twitter       String?
+  weibo         String?
+  
+  // 关联关系
+  posts         Post[]
+  comments      Comment[]
+  likes         Like[]
+  bookmarks     Bookmark[]
+  followers     Follow[]  @relation("following")
+  following     Follow[]  @relation("follower")
+  notifications Notification[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([email])
+  @@index([username])
+  @@map("users")
+}
+
+// ==================== 文章模型 ====================
+model Post {
+  id            String    @id @default(cuid())
+  title         String
+  slug          String    @unique
+  content       Json      // 富文本JSON格式
+  excerpt       String?   @db.Text
+  coverImage    String?
+  
+  // 作者关系
+  author        User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId      String
+  
+  // 分类关系
+  category      Category? @relation(fields: [categoryId], references: [id])
+  categoryId    String?
+  
+  // 标签关系
+  tags          Tag[]
+  
+  // 状态和统计
+  status        PostStatus @default(DRAFT)
+  publishedAt   DateTime?
+  viewCount     Int       @default(0)
+  likeCount     Int       @default(0)
+  commentCount  Int       @default(0)
+  isPinned      Boolean   @default(false)
+  
+  // 关联关系
+  comments      Comment[]
+  likes         Like[]
+  bookmarks     Bookmark[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([authorId])
+  @@index([status])
+  @@index([publishedAt])
+  @@index([slug])
+  @@map("posts")
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
+// ==================== 分类模型 ====================
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?  @db.Text
+  posts       Post[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("categories")
+}
+
+// ==================== 标签模型 ====================
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  posts     Post[]
+  createdAt DateTime @default(now())
+
+  @@map("tags")
+}
+
+// ==================== 点赞模型 ====================
+model Like {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, postId])
+  @@map("likes")
+}
+
+// ==================== 收藏模型 ====================
+model Bookmark {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, postId])
+  @@map("bookmarks")
+}
+
+// ==================== 关注模型 ====================
+model Follow {
+  id          String   @id @default(cuid())
+  follower    User     @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followerId  String
+  following   User     @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+  followingId String
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@map("follows")
+}
+
+// ==================== 评论模型 ====================
+model Comment {
+  id        String    @id @default(cuid())
+  content   String    @db.Text
+  
+  // 用户关系
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  
+  // 文章关系
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId    String
+  
+  // 嵌套评论
+  parent    Comment?  @relation("replies", fields: [parentId], references: [id])
+  parentId  String?
+  replies   Comment[] @relation("replies")
+  
+  // 统计
+  likeCount Int       @default(0)
+  
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([postId])
+  @@index([userId])
+  @@index([parentId])
+  @@map("comments")
+}
+
+// ==================== 通知模型 ====================
+model Notification {
+  id        String           @id @default(cuid())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  type      NotificationType
+  title     String
+  content   String           @db.Text
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+enum NotificationType {
+  COMMENT
+  REPLY
+  LIKE
+  FOLLOW
+  SYSTEM
+}
